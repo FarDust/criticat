@@ -23,6 +23,7 @@ from pdf2image import pdfinfo_from_path
 from pdf2image.exceptions import PDFInfoNotInstalledError, PDFPageCountError
 
 from criticat.models.config.app import JokeMode
+from criticat.models.config.environment import settings as app_settings
 from criticat.models.formatting import FormatCategoryName, FormatReview
 from criticat.models.states.review import ReviewState
 from criticat.reporting import render_review_markdown, summarize_review
@@ -267,9 +268,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=os.environ.get("CRITICAT_MCP_TRANSPORT", "stdio"),
         help="MCP transport (default: stdio, env: CRITICAT_MCP_TRANSPORT)",
     )
-    parser.add_argument("--host", default=None, help="Bind host for SSE transport")
     parser.add_argument(
-        "--port", type=int, default=None, help="Bind port for SSE transport"
+        "--host",
+        default=app_settings.server_host,
+        help="Bind host for SSE transport (env: CRITICAT_SERVER_HOST)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=app_settings.server_port,
+        help="Bind port for SSE transport (env: CRITICAT_SERVER_PORT)",
     )
     parser.add_argument(
         "--log-level",
@@ -284,14 +292,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     """Entry point for the ``criticat-mcp`` command."""
     args = parse_args(argv)
     configure_logging(args.log_level)
-    if args.host is not None:
-        mcp.settings.host = args.host
-    if args.port is not None:
-        mcp.settings.port = args.port
+    # FastMCP derives its allowed Host headers from the bind host when it is created.
+    server = build_server(host=args.host, port=args.port)
 
     logger.info("Starting Criticat MCP server (%s transport)", args.transport)
     try:
-        mcp.run(transport=args.transport)
+        server.run(transport=args.transport)
     except KeyboardInterrupt:
         logger.info("Criticat MCP server interrupted")
 

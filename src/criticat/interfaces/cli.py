@@ -36,10 +36,10 @@ def review(
         help="Google Cloud project ID",
         envvar=["CRITICAT_GCP_PROJECT_ID"],
     ),
-    location: str = typer.Option(
-        "us-central1",
+    location: str | None = typer.Option(
+        None,
         "--location",
-        help="Google Cloud location",
+        help="Google Cloud location (default: us-central1)",
         envvar=["CRITICAT_GCP_LOCATION"],
     ),
     repository: str | None = typer.Option(
@@ -72,8 +72,9 @@ def review(
         Path to the PDF file to review.
     project_id : str | None
         Google Cloud project ID. Reads from CRITICAT_GCP_PROJECT_ID env var if None.
-    location : str
-        Google Cloud location. Reads from CRITICAT_GCP_LOCATION env var if not specified.
+    location : str | None
+        Google Cloud location. Reads from CRITICAT_GCP_LOCATION, then
+        CLOUDSDK_COMPUTE_REGION if None, and falls back to us-central1.
     repository : str | None, optional
         GitHub repository in 'owner/repo' format. Required for PR commenting.
     github_token : str | None, optional

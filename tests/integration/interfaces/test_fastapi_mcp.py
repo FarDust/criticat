@@ -16,6 +16,7 @@ from mcp.client.session import ClientSession
 from mcp.client.sse import sse_client
 from mcp.shared.memory import create_connected_server_and_client_session
 
+from criticat.interfaces import mcp as mcp_interface
 from criticat.interfaces.api import ReviewDependencies
 from criticat.interfaces.mcp import (
     MCP_MOUNT_PATH,
@@ -88,6 +89,17 @@ async def test_review_tool_surfaces_validation_errors(
         )
         assert result.isError
         assert "PDF file not found" in text_of(result)
+
+
+def test_bridge_does_not_pass_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """fastapi-mcp removed the ``base_url`` argument in 0.3.0."""
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        mcp_interface, "FastApiMCP", lambda app, **kwargs: calls.append(kwargs)
+    )
+    create_mcp(combined_app)
+    assert len(calls) == 1
+    assert "base_url" not in calls[0]
 
 
 def test_mcp_routes_are_mounted() -> None:

@@ -34,7 +34,6 @@ def create_mcp(app: FastAPI = fastapi_app) -> FastApiMCP:
         app,
         name="Criticat",
         description="Criticat - A Tool for Analyzing Latex PDFs",
-        base_url=INTERNAL_BASE_URL,
         http_client=httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url=INTERNAL_BASE_URL,

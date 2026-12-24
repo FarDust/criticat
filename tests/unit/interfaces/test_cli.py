@@ -69,6 +69,36 @@ def test_project_id_from_google_cloud_env(
     assert factory.provider_configs[0][0].project_id == "gcloud-proj"
 
 
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, "us-central1"),
+        ({"CLOUDSDK_COMPUTE_REGION": "europe-west4"}, "europe-west4"),
+        (
+            {
+                "CRITICAT_GCP_LOCATION": "asia-east1",
+                "CLOUDSDK_COMPUTE_REGION": "europe-west4",
+            },
+            "asia-east1",
+        ),
+    ],
+)
+def test_location_from_env(
+    factory: FakeReviewPDFFactory,
+    fake_pdf: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str],
+    expected: str,
+) -> None:
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    result = runner.invoke(
+        cli.app, ["--pdf-path", str(fake_pdf), "--project-id", "proj"]
+    )
+    assert result.exit_code == 0, result.output
+    assert factory.provider_configs[0][0].location == expected
+
+
 def test_missing_project_exits_1(factory: FakeReviewPDFFactory, fake_pdf: Path) -> None:
     result = runner.invoke(cli.app, ["--pdf-path", str(fake_pdf)])
     assert result.exit_code == 1

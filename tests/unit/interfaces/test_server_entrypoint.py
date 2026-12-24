@@ -8,6 +8,7 @@ from collections.abc import Iterator
 import pytest
 
 from criticat.interfaces import server
+from criticat.models.config import environment
 
 
 @pytest.fixture
@@ -20,20 +21,27 @@ def restore_logging() -> Iterator[logging.Logger]:
 
 
 @pytest.fixture
-def run_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    calls: list[str] = []
-    monkeypatch.setattr(server.mcp, "run", lambda transport: calls.append(transport))
-    monkeypatch.setattr(server.mcp.settings, "host", server.mcp.settings.host)
-    monkeypatch.setattr(server.mcp.settings, "port", server.mcp.settings.port)
+def run_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, int]]:
+    """Record the transport and bind address of each server that is started."""
+    calls: list[tuple[str, str, int]] = []
+
+    def run(self: server.FastMCP, transport: str) -> None:
+        calls.append((transport, self.settings.host, self.settings.port))
+
+    monkeypatch.setattr(server.FastMCP, "run", run)
     monkeypatch.setattr(server, "configure_logging", lambda level: None)
+    monkeypatch.setattr(environment.settings, "server_host", "0.0.0.0")
+    monkeypatch.setattr(environment.settings, "server_port", 8000)
     return calls
 
 
-def test_parse_args_defaults() -> None:
+def test_parse_args_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(environment.settings, "server_host", "127.0.0.9")
+    monkeypatch.setattr(environment.settings, "server_port", 8123)
     args = server.parse_args([])
     assert args.transport == "stdio"
-    assert args.host is None
-    assert args.port is None
+    assert args.host == "127.0.0.9"
+    assert args.port == 8123
     assert args.log_level == "INFO"
 
 
@@ -50,25 +58,49 @@ def test_parse_args_rejects_unknown_transport() -> None:
         server.parse_args(["--transport", "carrier-pigeon"])
 
 
-def test_main_runs_stdio_by_default(run_calls: list[str]) -> None:
+def test_main_runs_stdio_by_default(run_calls: list[tuple[str, str, int]]) -> None:
     server.main([])
-    assert run_calls == ["stdio"]
+    assert run_calls == [("stdio", "0.0.0.0", 8000)]
 
 
-def test_main_configures_sse_host_and_port(run_calls: list[str]) -> None:
+def test_main_configures_sse_host_and_port(
+    run_calls: list[tuple[str, str, int]],
+) -> None:
     server.main(["--transport", "sse", "--host", "127.0.0.1", "--port", "9123"])
-    assert run_calls == ["sse"]
-    assert server.mcp.settings.host == "127.0.0.1"
-    assert server.mcp.settings.port == 9123
+    assert run_calls == [("sse", "127.0.0.1", 9123)]
+
+
+def test_main_uses_configured_bind_address(
+    monkeypatch: pytest.MonkeyPatch, run_calls: list[tuple[str, str, int]]
+) -> None:
+    monkeypatch.setattr(environment.settings, "server_host", "127.0.0.9")
+    monkeypatch.setattr(environment.settings, "server_port", 8123)
+    server.main(["--transport", "sse"])
+    assert run_calls == [("sse", "127.0.0.9", 8123)]
+
+
+def test_main_creates_the_server_with_the_bind_host(
+    monkeypatch: pytest.MonkeyPatch, run_calls: list[tuple[str, str, int]]
+) -> None:
+    created: list[dict[str, object]] = []
+    build_server = server.build_server
+
+    def build(**settings: object) -> server.FastMCP:
+        created.append(settings)
+        return build_server(**settings)
+
+    monkeypatch.setattr(server, "build_server", build)
+    server.main(["--transport", "sse", "--host", "0.0.0.0", "--port", "9123"])
+    assert created == [{"host": "0.0.0.0", "port": 9123}]
 
 
 def test_main_handles_keyboard_interrupt(
-    monkeypatch: pytest.MonkeyPatch, run_calls: list[str]
+    monkeypatch: pytest.MonkeyPatch, run_calls: list[tuple[str, str, int]]
 ) -> None:
-    def interrupt(transport: str) -> None:
+    def interrupt(self: server.FastMCP, transport: str) -> None:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(server.mcp, "run", interrupt)
+    monkeypatch.setattr(server.FastMCP, "run", interrupt)
     server.main([])
 
 
