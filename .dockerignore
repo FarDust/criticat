@@ -10,5 +10,4 @@ tests/
 *.db
 *.sqlite3
 Dockerfile
-README.md
 # Add any other files/directories not needed in the final image

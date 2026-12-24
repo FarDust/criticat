@@ -39,7 +39,7 @@ Criticat uses `pydantic-settings` and can be configured via command-line argumen
 
 ```bash
 gcloud auth application-default login
-criticat --pdf-path "example.pdf" --project-id "my-project"
+criticat-cli --pdf-path "example.pdf" --project-id "my-project"
 ```
 
 ### Docker

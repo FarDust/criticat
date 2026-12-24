@@ -38,7 +38,7 @@ class IssueBoundingBox(BaseModel):
         ),
     )
 
-    bounding_box: list[int] = Field(
+    bounding_box: list[float] = Field(
         ...,
         description=(
             "Bounding box coordinates of the issue in the document. "
