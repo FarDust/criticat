@@ -1,0 +1,13 @@
+.git
+.gitignore
+.dockerignore
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+tests/
+*.db
+*.sqlite3
+Dockerfile
+# Add any other files/directories not needed in the final image
