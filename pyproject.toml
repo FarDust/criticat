@@ -12,7 +12,7 @@ dependencies = [
     "langchain-google-vertexai>=2.0.19",
     "langchain>=0.3.23",
     "langgraph>=0.3.27",
-    "mcp[cli]>=1.6.0",
+    "mcp[cli]>=1.6.0,<2", # mcp 2 removed FastMCP
     "pdf2image>=1.17.0",
     "pydantic>=2.11.3",
     "pydantic-settings>=2.0.0",
@@ -43,7 +43,7 @@ extend-immutable-calls = ["fastapi.Depends", "typer.Option"]
 default_joke_mode = "default"
 
 [tool.criticat.server]
-default_host = "0.0.0.0"
+default_host = "127.0.0.1"
 default_port = 8000
 
 [dependency-groups]

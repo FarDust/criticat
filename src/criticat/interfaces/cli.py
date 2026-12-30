@@ -7,9 +7,9 @@ import sys
 
 import typer
 
-from criticat.models.config.app import JokeMode, ReviewConfig
-from criticat.models.models import VertexAIConfig
-from criticat.use_cases.review import ReviewPDF
+from criticat.models.config.app import JokeMode
+from criticat.reporting import render_review_markdown
+from criticat.use_cases.service import ReviewError, ReviewService
 
 # Configure logging
 logging.basicConfig(
@@ -36,10 +36,10 @@ def review(
         help="Google Cloud project ID",
         envvar=["CRITICAT_GCP_PROJECT_ID"],
     ),
-    location: str = typer.Option(
-        "us-central1",
+    location: str | None = typer.Option(
+        None,
         "--location",
-        help="Google Cloud location",
+        help="Google Cloud location (default: us-central1)",
         envvar=["CRITICAT_GCP_LOCATION"],
     ),
     repository: str | None = typer.Option(
@@ -72,8 +72,9 @@ def review(
         Path to the PDF file to review.
     project_id : str | None
         Google Cloud project ID. Reads from CRITICAT_GCP_PROJECT_ID env var if None.
-    location : str
-        Google Cloud location. Reads from CRITICAT_GCP_LOCATION env var if not specified.
+    location : str | None
+        Google Cloud location. Reads from CRITICAT_GCP_LOCATION, then
+        CLOUDSDK_COMPUTE_REGION if None, and falls back to us-central1.
     repository : str | None, optional
         GitHub repository in 'owner/repo' format. Required for PR commenting.
     github_token : str | None, optional
@@ -86,35 +87,18 @@ def review(
     logger.info(f"Starting Criticat review for {pdf_path}")
 
     try:
-        if not project_id:
-            logger.error(
-                "No GCP project ID provided. Either set CRITICAT_GCP_PROJECT_ID environment variable "
-                "or use --project-id option."
-            )
-            sys.exit(1)
-
-        config = ReviewConfig(
+        review_state = ReviewService().run(
             pdf_path=pdf_path,
+            project_id=project_id,
+            location=location,
             joke_mode=joke_mode,
         )
-
-        review_use_case = ReviewPDF(
-            provider_configs=[
-                VertexAIConfig(
-                    project_id=project_id,
-                    location=location,
-                ),
-            ]
-        )
-
-        review_use_case._run(
-            config=config.model_dump(),
-        )
-
-        logger.info("Review completed successfully")
-    except Exception:
-        logger.exception("Error during review")
+    except ReviewError as e:
+        logger.error("Review failed: %s", e)
         sys.exit(1)
+
+    typer.echo(render_review_markdown(review_state))
+    logger.info("Review completed successfully")
 
 
 if __name__ == "__main__":
