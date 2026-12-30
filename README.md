@@ -17,7 +17,7 @@ Criticat reviews PDF documents for formatting issues and provides feedback as Gi
 
 ## Output
 
-Criticat generates a JSON report (`criticat_feedback.json` by default) containing detailed feedback and any generated jokes. When run in a GitHub Actions context for a PR, it will post this feedback as a comment.
+Criticat generates a JSON report (`reports/criticat_feedback.json` by default) containing detailed feedback and any generated jokes. Set `CRITICAT_REPORTS_DIR` to change the folder. If the report cannot be written, Criticat logs an error and still returns the review. When run in a GitHub Actions context for a PR, it will post this feedback as a comment.
 
 ## Requirements
 
@@ -34,6 +34,7 @@ Criticat uses `pydantic-settings` and can be configured via command-line argumen
 - `CRITICAT_GCP_PROJECT_ID`: Your Google Cloud Project ID (required if `--project-id` not provided).
 - `CRITICAT_GCP_LOCATION`: The GCP location for Vertex AI (defaults to `us-central1` if `--location` not provided).
 - `CRITICAT_JOKE_MODE`: Sets the joke mode (`none`, `default`, `chaotic`). Defaults to `default`.
+- `CRITICAT_REPORTS_DIR`: Folder where the JSON report is written. Defaults to `reports` in the working directory.
 
 ### CLI
 
@@ -77,10 +78,10 @@ Start the server using the `criticat-api` command:
 # Ensure GCP authentication is set up (e.g., gcloud auth application-default login)
 criticat-api
 
-# Or specify host and port
+# Or specify host and port (0.0.0.0 listens on all network interfaces)
 # criticat-api --host 0.0.0.0 --port 8080
 ```
-The server runs on `http://0.0.0.0:8000` by default (configurable with `CRITICAT_SERVER_HOST` / `CRITICAT_SERVER_PORT`). `POST /review` returns 400 for invalid input (missing project, missing or non-PDF file), 422 for schema errors and 500 if the review pipeline fails.
+The server runs on `http://127.0.0.1:8000` by default (configurable with `CRITICAT_SERVER_HOST` / `CRITICAT_SERVER_PORT`). `POST /review` returns 400 for invalid input (missing project, missing or non-PDF file), 422 for schema errors and 500 if the review pipeline fails.
 
 #### Model Context Protocol (SSE via FastAPI)
 
@@ -101,7 +102,7 @@ criticat-mcp --transport sse --host 127.0.0.1 --port 8000
 | Option | Environment variable | Default |
 | --- | --- | --- |
 | `--transport {stdio,sse}` | `CRITICAT_MCP_TRANSPORT` | `stdio` |
-| `--host` / `--port` (SSE only) | `CRITICAT_SERVER_HOST` / `CRITICAT_SERVER_PORT` | `0.0.0.0` / `8000` |
+| `--host` / `--port` (SSE only) | `CRITICAT_SERVER_HOST` / `CRITICAT_SERVER_PORT` | `127.0.0.1` / `8000` |
 | `--log-level` | `CRITICAT_LOG_LEVEL` | `INFO` |
 
 The GCP project is resolved from the `project_id` argument, then `CRITICAT_GCP_PROJECT_ID`, `CLOUDSDK_CORE_PROJECT` and `GOOGLE_CLOUD_PROJECT`. The location is resolved from the `location` argument, then `CRITICAT_GCP_LOCATION`, `CLOUDSDK_COMPUTE_REGION`, and finally `us-central1`.
@@ -114,11 +115,16 @@ Example client configuration (Claude Desktop `claude_desktop_config.json`):
     "criticat": {
       "command": "uvx",
       "args": ["--from", "git+https://github.com/FarDust/criticat", "criticat-mcp"],
-      "env": { "CRITICAT_GCP_PROJECT_ID": "your-gcp-project-id" }
+      "env": {
+        "CRITICAT_GCP_PROJECT_ID": "your-gcp-project-id",
+        "CRITICAT_REPORTS_DIR": "/path/to/your/reports"
+      }
     }
   }
 }
 ```
+
+Desktop clients may start the server in a folder where it cannot write, so set `CRITICAT_REPORTS_DIR` to a writable folder if you want to keep the JSON report.
 
 **Tools**
 
@@ -129,7 +135,7 @@ Example client configuration (Claude Desktop `claude_desktop_config.json`):
 | `check_configuration()` | Reports the resolved project and location, whether Poppler is installed, and any problems that would make `review_pdf` fail. |
 | `render_review_markdown(review_feedback, jokes?)` | Renders previously returned feedback as Markdown. |
 
-**Resources**: `criticat://format-categories`, `criticat://schema/format-review` (JSON schema of the feedback), `criticat://reports/latest` (the last `reports/criticat_feedback.json`).
+**Resources**: `criticat://format-categories`, `criticat://schema/format-review` (JSON schema of the feedback), `criticat://reports/latest` (the last `criticat_feedback.json` in the reports folder).
 
 **Prompts**: `review_latex_pdf(pdf_path, focus?)` walks the model through validate, review and summarize.
 

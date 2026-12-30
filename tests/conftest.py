@@ -51,6 +51,9 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(environment.settings, "gcp_project_id", None)
     monkeypatch.setattr(environment.settings, "gcp_location", "us-central1")
+    monkeypatch.setattr(
+        environment.settings, "reports_dir", Path("reports"), raising=False
+    )
 
 
 @pytest.fixture

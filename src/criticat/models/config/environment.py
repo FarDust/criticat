@@ -8,6 +8,7 @@ It also respects standard Google Cloud SDK environment variables.
 
 import logging
 import os
+from pathlib import Path
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,8 +27,11 @@ class CriticatSettings(BaseSettings):
     gcp_location: str = "us-central1"
 
     # Server settings
-    server_host: str = "0.0.0.0"
+    server_host: str = "127.0.0.1"
     server_port: int = 8000
+
+    # Folder of the JSON report; a relative path starts at the working directory
+    reports_dir: Path = Path("reports")
 
     # Add more settings as needed
 

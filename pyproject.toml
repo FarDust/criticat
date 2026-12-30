@@ -43,7 +43,7 @@ extend-immutable-calls = ["fastapi.Depends", "typer.Option"]
 default_joke_mode = "default"
 
 [tool.criticat.server]
-default_host = "0.0.0.0"
+default_host = "127.0.0.1"
 default_port = 8000
 
 [dependency-groups]

@@ -167,7 +167,11 @@ class TestRun:
             [VertexAIConfig(project_id="p", location="l")]
         ]
         assert factory.run_configs == [
-            {"pdf_path": str(fake_pdf.resolve()), "joke_mode": JokeMode.NONE}
+            {
+                "pdf_path": str(fake_pdf.resolve()),
+                "joke_mode": JokeMode.NONE,
+                "reports_dir": Path("reports"),
+            }
         ]
 
     def test_accepts_review_as_dict(self, fake_pdf: Path) -> None:

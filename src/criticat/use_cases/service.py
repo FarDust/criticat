@@ -15,7 +15,11 @@ from typing import Any, Protocol
 from pydantic import BaseModel
 
 from criticat.models.config.app import JokeMode, ReviewConfig
-from criticat.models.config.environment import get_gcp_location, get_gcp_project_id
+from criticat.models.config.environment import (
+    get_gcp_location,
+    get_gcp_project_id,
+    settings,
+)
 from criticat.models.models import VertexAIConfig
 from criticat.models.states.review import ReviewState
 from criticat.use_cases.review import ReviewPDF
@@ -118,6 +122,7 @@ class ReviewService:
         project_id: str | None = None,
         location: str | None = None,
         joke_mode: str | JokeMode = JokeMode.DEFAULT,
+        reports_dir: Path | None = None,
     ) -> PreparedReview:
         path = validate_pdf_path(pdf_path)
         mode = resolve_joke_mode(joke_mode)
@@ -126,7 +131,11 @@ class ReviewService:
             location=self.resolve_location(location),
         )
         return PreparedReview(
-            config=ReviewConfig(pdf_path=str(path), joke_mode=mode),
+            config=ReviewConfig(
+                pdf_path=str(path),
+                joke_mode=mode,
+                reports_dir=reports_dir or settings.reports_dir,
+            ),
             provider_config=provider_config,
         )
 

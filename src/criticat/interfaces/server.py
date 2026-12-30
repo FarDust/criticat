@@ -39,7 +39,6 @@ SERVER_INSTRUCTIONS = (
     "file, `check_configuration` to diagnose setup issues, then `review_pdf` to "
     "run the review. Reviews can take a while and incur Vertex AI usage."
 )
-DEFAULT_REPORTS_DIR = Path("reports")
 REPORT_FILENAME = "criticat_feedback.json"
 
 JokeModeName = Literal["none", "default", "chaotic"]
@@ -63,11 +62,17 @@ def _review_payload(review: ReviewState, include_markdown: bool) -> dict[str, An
 
 def build_server(
     service: ReviewService | None = None,
-    reports_dir: Path = DEFAULT_REPORTS_DIR,
+    reports_dir: Path | None = None,
     **settings: Any,
 ) -> FastMCP:
-    """Create a configured Criticat MCP server."""
+    """
+    Create a configured Criticat MCP server.
+
+    ``reports_dir`` is where reviews are written and the latest report is read
+    from; it defaults to ``CRITICAT_REPORTS_DIR``.
+    """
     review_service = service or ReviewService()
+    report_folder = reports_dir or app_settings.reports_dir
     server = FastMCP(name=SERVER_NAME, instructions=SERVER_INSTRUCTIONS, **settings)
 
     @server.tool(
@@ -92,6 +97,7 @@ def build_server(
                 project_id=project_id,
                 location=location,
                 joke_mode=joke_mode,
+                reports_dir=report_folder,
             )
         except ReviewError as e:
             raise ToolError(str(e)) from e
@@ -211,11 +217,11 @@ def build_server(
     @server.resource(
         "criticat://reports/latest",
         name="latest-report",
-        description="The most recent review written to reports/criticat_feedback.json.",
+        description="The most recent review written to the reports folder.",
         mime_type="application/json",
     )
     def latest_report() -> str:
-        report = reports_dir / REPORT_FILENAME
+        report = report_folder / REPORT_FILENAME
         if not report.is_file():
             raise ResourceError(f"No review report found at {report.resolve()}")
         content = report.read_text(encoding="utf-8")

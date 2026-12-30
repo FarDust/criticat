@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from langchain_core.runnables import RunnableLambda
 
+from criticat.models.config import environment
 from criticat.models.config.app import JokeMode, ReviewConfig
 from criticat.models.formatting import FormatReview
 from criticat.models.models import VertexAIConfig
@@ -150,6 +151,36 @@ def test_writes_report_without_images(
     assert "document_images" not in report
     assert report["jokes"] == ["joke #1"]
     assert ReviewState.model_validate(report).review_feedback == {"vertex_ai": blocking}
+
+
+def test_writes_report_to_the_configured_folder(
+    monkeypatch: pytest.MonkeyPatch, workdir: Path, fake_pages: list[str]
+) -> None:
+    install_chains(monkeypatch, blocking)
+    reports_dir = workdir / "out" / "criticat"
+    monkeypatch.setattr(environment.settings, "reports_dir", reports_dir)
+
+    run_review("doc.pdf")
+
+    report = json.loads((reports_dir / "criticat_feedback.json").read_text())
+    assert report["jokes"] == ["joke #1"]
+    assert not (workdir / "reports").exists()
+
+
+def test_failed_report_write_keeps_the_review(
+    monkeypatch: pytest.MonkeyPatch,
+    workdir: Path,
+    fake_pages: list[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    install_chains(monkeypatch, blocking)
+    (workdir / "reports").touch()  # a file here makes the folder impossible to create
+
+    review = run_review("doc.pdf")["review"]
+
+    assert review.review_feedback == {"vertex_ai": blocking}
+    assert review.jokes == ["joke #1"]
+    assert "Could not write the review report" in caplog.text
 
 
 def test_skips_pr_comment_without_git_provider(

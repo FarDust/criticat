@@ -1,5 +1,7 @@
 """Tests for configuration, environment resolution and formatting models."""
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -66,6 +68,20 @@ class TestCriticatSettings:
         assert settings.gcp_project_id == "from-env"
         assert settings.server_port == 9001
 
+    def test_server_listens_on_loopback_by_default(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("CRITICAT_SERVER_HOST", raising=False)
+        assert CriticatSettings().server_host == "127.0.0.1"
+
+    def test_reads_reports_dir(self, monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("CRITICAT_REPORTS_DIR", raising=False)
+        assert CriticatSettings().reports_dir == Path("reports")
+        monkeypatch.setenv("CRITICAT_REPORTS_DIR", str(tmp_path / "out"))
+        assert CriticatSettings().reports_dir == tmp_path / "out"
+
     def test_reads_envrc_file(self, monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".envrc").write_text("CRITICAT_GCP_LOCATION=me-west1\n")
@@ -76,6 +92,7 @@ class TestConfigModels:
     def test_review_config_defaults(self) -> None:
         config = ReviewConfig(pdf_path="doc.pdf")
         assert config.joke_mode is JokeMode.DEFAULT
+        assert config.reports_dir == Path("reports")
 
     def test_review_config_rejects_unknown_joke_mode(self) -> None:
         with pytest.raises(ValidationError):

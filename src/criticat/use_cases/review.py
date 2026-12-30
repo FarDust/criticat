@@ -5,7 +5,6 @@ Defines the document review workflow as a graph of nodes.
 
 import logging
 import random
-from pathlib import Path
 from typing import Any, TypedDict
 
 from langchain_core.runnables import RunnableSerializable
@@ -153,13 +152,16 @@ class ReviewPDF:
             elif joke_mode == JokeMode.NONE:
                 logger.info("Joke mode is set to NONE, no jokes will be added")
 
-        reports_path = Path("./reports").absolute().resolve()
-        reports_path.mkdir(exist_ok=True)
-
-        with Path(reports_path / "criticat_feedback.json").open("w") as f:
-            f.write(
-                flow_state.review.model_dump_json(indent=2, exclude={"document_images"})
-            )
+        report_path = flow_state.app_config.reports_dir / "criticat_feedback.json"
+        report = flow_state.review.model_dump_json(
+            indent=2, exclude={"document_images"}
+        )
+        # The review is already paid for: a failed write must not discard it.
+        try:
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text(report, encoding="utf-8")
+        except OSError as e:
+            logger.error("Could not write the review report to %s: %s", report_path, e)
 
         return flow_state
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain_core.runnables import RunnableLambda
 from mcp import types
 from mcp.client.session import ClientSession
 from mcp.server.fastmcp import FastMCP
@@ -14,9 +15,11 @@ from mcp.shared.memory import create_connected_server_and_client_session
 
 from criticat.interfaces import server as server_module
 from criticat.interfaces.server import build_server
+from criticat.models.config import environment
 from criticat.models.config.app import JokeMode
 from criticat.models.formatting import FormatReview
 from criticat.models.models import VertexAIConfig
+from criticat.use_cases import review as review_module
 from criticat.use_cases.service import ReviewService
 from tests.conftest import requires_poppler
 from tests.factories import (
@@ -146,6 +149,7 @@ class TestReviewPdfTool:
         mcp_server: FastMCP,
         factory: FakeReviewPDFFactory,
         fake_pdf: Path,
+        reports_dir: Path,
     ) -> None:
         async with connected(mcp_server) as session:
             payload = json_of(
@@ -177,7 +181,11 @@ class TestReviewPdfTool:
             assert "Figure covers text" in payload["markdown"]
             assert "document_images" not in json.dumps(payload)
             assert factory.run_configs == [
-                {"pdf_path": str(fake_pdf.resolve()), "joke_mode": JokeMode.CHAOTIC}
+                {
+                    "pdf_path": str(fake_pdf.resolve()),
+                    "joke_mode": JokeMode.CHAOTIC,
+                    "reports_dir": reports_dir,
+                }
             ]
 
     async def test_explicit_project_and_location(
@@ -319,6 +327,61 @@ class TestReviewPdfTool:
             ("review-1", 1, 1),
         ]
         assert any("Reviewing" in str(log.data) for log in logs)
+
+
+class TestReviewReport:
+    """The real review graph with fake chains, so the report is written."""
+
+    @pytest.fixture
+    def service(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ReviewService:
+        monkeypatch.chdir(tmp_path)
+        feedback = make_feedback(("text_occlusion", make_issue("critical")))
+        monkeypatch.setattr(
+            review_module,
+            "review_feedback_chain",
+            lambda **_: RunnableLambda(lambda _: feedback),
+        )
+        monkeypatch.setattr(
+            review_module, "joke_chain", lambda **_: RunnableLambda(lambda _: "Hiss.")
+        )
+        monkeypatch.setattr(review_module, "extract_document_image", lambda _: ["cA=="])
+        return ReviewService(project_id_resolver=lambda: "env-project")
+
+    async def test_review_survives_an_unwritable_working_directory(
+        self, service: ReviewService, fake_pdf: Path, tmp_path: Path
+    ) -> None:
+        (tmp_path / "reports").touch()  # the default folder cannot be created
+        async with connected(build_server(service=service)) as session:
+            payload = json_of(
+                await session.call_tool("review_pdf", {"pdf_path": str(fake_pdf)})
+            )
+        assert payload["summary"]["issue_count"] == 1
+        assert payload["jokes"] == ["Hiss."]
+
+    @pytest.mark.parametrize("configured_by", ["settings", "argument"])
+    async def test_latest_report_reads_the_folder_the_review_wrote(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        service: ReviewService,
+        fake_pdf: Path,
+        tmp_path: Path,
+        configured_by: str,
+    ) -> None:
+        folder = tmp_path / "out" / "criticat"
+        if configured_by == "settings":
+            monkeypatch.setattr(environment.settings, "reports_dir", folder)
+            server = build_server(service=service)
+        else:
+            server = build_server(service=service, reports_dir=folder)
+
+        async with connected(server) as session:
+            json_of(await session.call_tool("review_pdf", {"pdf_path": str(fake_pdf)}))
+            result = await session.read_resource("criticat://reports/latest")  # type: ignore[arg-type]
+
+        content = result.contents[0]
+        assert isinstance(content, types.TextResourceContents)
+        assert json.loads(content.text)["jokes"] == ["Hiss."]
+        assert (folder / "criticat_feedback.json").is_file()
 
 
 class TestValidatePdfTool:

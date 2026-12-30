@@ -47,7 +47,11 @@ class TestReviewEndpoint:
             [MockVertexAIConfig(project_id="p", location="us-central1")]
         ]
         assert review_factory.run_configs == [
-            {"pdf_path": str(fake_pdf.resolve()), "joke_mode": JokeMode.NONE}
+            {
+                "pdf_path": str(fake_pdf.resolve()),
+                "joke_mode": JokeMode.NONE,
+                "reports_dir": Path("reports"),
+            }
         ]
 
     def test_project_and_location_fall_back_to_dependencies(
